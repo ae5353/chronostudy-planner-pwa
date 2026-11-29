@@ -995,11 +995,11 @@ export class TasksViewController {
     } else if (view === 'today') {
       filtered = filtered.filter((t) => !store.isExpiredFrequentTask(t, todayStr) && (t.dueDate === todayStr || (t.createdAt && toLocalDateStr(t.createdAt) === todayStr) || (t.recurrence && t.recurrence !== 'none' && (!t.dueDate || t.dueDate <= todayStr))));
     } else if (view === 'planned') {
-      filtered = filtered.filter((t) => Boolean(t.dueDate));
+      filtered = filtered.filter((t) => Boolean(t.dueDate) && !store.isExpiredFrequentTask(t, todayStr));
     } else if (view === 'general') {
-      filtered = filtered.filter((t) => !t.subject || t.subject === 'General' || t.subject === '');
+      filtered = filtered.filter((t) => (!t.subject || t.subject === 'General' || t.subject === '') && !store.isExpiredFrequentTask(t, todayStr));
     } else if (view === 'recurring') {
-      filtered = filtered.filter((t) => t.recurrence && t.recurrence !== 'none');
+      filtered = filtered.filter((t) => t.recurrence && t.recurrence !== 'none' && !store.isExpiredFrequentTask(t, todayStr));
     } else if (view === 'done') {
       filtered = filtered.filter((t) => t.completed);
     }

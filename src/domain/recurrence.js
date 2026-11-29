@@ -98,12 +98,25 @@ export function isFrequentRecurringTask(task) {
 }
 
 export function isExpiredFrequentTask(task, todayStr = toLocalDateStr(new Date())) {
-  if (!task || task.completed || !isFrequentRecurringTask(task)) return false;
-  if (!task.dueDate) return false;
-  const d = new Date(`${todayStr}T12:00:00`);
-  d.setDate(d.getDate() - 1);
-  const yesterdayStr = toLocalDateStr(d);
-  return task.dueDate < yesterdayStr;
+  if (!task || task.completed || !task.dueDate) return false;
+  if (isFrequentRecurringTask(task)) {
+    const d = new Date(`${todayStr}T12:00:00`);
+    d.setDate(d.getDate() - 1);
+    const yesterdayStr = toLocalDateStr(d);
+    return task.dueDate < yesterdayStr;
+  }
+  const rec = task.recurrence || 'none';
+  const interval = Math.max(1, parseInt(task.recurrenceInterval || 1, 10) || 1);
+  const isWeeklyRecurrence = rec === 'weekly' ||
+    (rec === 'custom_weeks' && interval === 1) ||
+    (rec === 'custom_days' && interval === 7);
+  if (isWeeklyRecurrence) {
+    const d = new Date(`${todayStr}T12:00:00`);
+    d.setDate(d.getDate() - 7);
+    const sevenDaysAgoStr = toLocalDateStr(d);
+    return task.dueDate < sevenDaysAgoStr;
+  }
+  return false;
 }
 
 export function doesTaskOccurOnDate(task, targetDateStr) {

@@ -1,5 +1,5 @@
 // sw.js — Service Worker for Offline PWA Capabilities (Network-First with Cache Fallback)
-const CACHE_NAME = 'chronostudy-clean-v43';
+const CACHE_NAME = 'chronostudy-clean-v44';
 const ASSETS = [
   './',
   './index.html',

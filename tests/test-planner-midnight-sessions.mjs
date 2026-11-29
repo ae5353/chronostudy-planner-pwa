@@ -302,12 +302,22 @@ assert.equal(store.isFrequentRecurringTask({ recurrence: 'none' }), false);
 const oldDaily = { id: 'old-d', recurrence: 'daily', dueDate: twoDaysAgoStr, completed: false };
 const yestDaily = { id: 'yest-d', recurrence: 'daily', dueDate: yesterdayLocalStr, completed: false };
 const oldWeekly = { id: 'old-w', recurrence: 'weekly', dueDate: twoDaysAgoStr, completed: false };
-const oldOneOff = { id: 'old-o', recurrence: 'none', dueDate: twoDaysAgoStr, completed: false };
+const sevenDaysAgo = new Date(nowLocal);
+sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+const sevenDaysAgoStr = toLocalDateStr(sevenDaysAgo);
+const eightDaysAgo = new Date(nowLocal);
+eightDaysAgo.setDate(eightDaysAgo.getDate() - 8);
+const eightDaysAgoStr = toLocalDateStr(eightDaysAgo);
+const boundaryWeekly = { id: 'bound-w', recurrence: 'weekly', dueDate: sevenDaysAgoStr, completed: false };
+const expiredWeekly = { id: 'exp-w', recurrence: 'weekly', dueDate: eightDaysAgoStr, completed: false };
+const oldOneOff = { id: 'old-o', recurrence: 'none', dueDate: eightDaysAgoStr, completed: false };
 
 assert.equal(store.isExpiredFrequentTask(oldDaily, todayLocalStr), true, 'Daily task >= 2 days old must be excluded from Task Bar Overdue');
 assert.equal(store.isExpiredFrequentTask(yestDaily, todayLocalStr), false, 'Yesterday daily task remains visible in Yesterday');
-assert.equal(store.isExpiredFrequentTask(oldWeekly, todayLocalStr), false, 'Weekly task >= 2 days old must stay in Overdue');
-assert.equal(store.isExpiredFrequentTask(oldOneOff, todayLocalStr), false, 'One-time task >= 2 days old must stay in Overdue');
+assert.equal(store.isExpiredFrequentTask(oldWeekly, todayLocalStr), false, 'Weekly task 2 days old must stay in Overdue');
+assert.equal(store.isExpiredFrequentTask(boundaryWeekly, todayLocalStr), false, 'Weekly task exactly 7 days old must stay in Overdue');
+assert.equal(store.isExpiredFrequentTask(expiredWeekly, todayLocalStr), true, 'Weekly task > 7 days old (8+ days ago) must be excluded from Overdue');
+assert.equal(store.isExpiredFrequentTask(oldOneOff, todayLocalStr), false, 'One-time task > 7 days old must stay in Overdue');
 
 // --- Test 8: Sync & Rollover Reconciliation Never Unchecks Completed Yesterday Tasks ---
 console.log('Test 8: Cross-device sync race, duplicate IDs, and completedAt reconciliation...');

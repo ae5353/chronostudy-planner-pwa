@@ -868,7 +868,27 @@ export class PlannerViewController {
                   const isProjectedRoutine = t.recurrence && t.recurrence !== 'none' && t.dueDate !== dateStr && !isDoneForDay;
                   const completedTsForDay = (t.completedDates && t.completedDates[dateStr]) || t.completedAt;
                   const isMidnightDone = Boolean(isDoneForDay && store.isMidnightTimestamp(completedTsForDay));
-                  const sessStats = store.getTaskSessionStats(t);
+                  const rawSessStats = store.getTaskSessionStats(t);
+                  let sessStats = rawSessStats;
+                  if (t.recurrence && t.recurrence !== 'none' && Array.isArray(rawSessStats.sessions)) {
+                    const isFreq = store.isFrequentRecurringTask(t);
+                    const cellMs = new Date(`${dateStr}T12:00:00`).getTime();
+                    const scopedSessions = rawSessStats.sessions.filter((s) => {
+                      const sDateStr = store.getSessionDateStr(s);
+                      if (isFreq) return sDateStr === dateStr;
+                      const sMs = new Date(`${sDateStr}T12:00:00`).getTime();
+                      const diffDays = Math.round((sMs - cellMs) / 86400000);
+                      return diffDays >= 0 && diffDays < 7;
+                    });
+                    const logicalIds = new Set(scopedSessions.map((s) => String(s.id || '').replace(/-m\d+$/, '')));
+                    const scopedSec = scopedSessions.reduce((acc, s) => acc + (s.durationSec || 0), 0);
+                    sessStats = {
+                      sessionCount: logicalIds.size,
+                      totalSec: scopedSec,
+                      totalMins: Math.round(scopedSec / 60),
+                      sessions: scopedSessions
+                    };
+                  }
                   const expandKey = `${dateStr}|${safeTaskId}`;
                   const isExpanded = this.expandedPlannerTasks.has(`${dateStr}|${t.id}`);
                   const gcalStart = new Date(`${dateStr}T09:00:00`);

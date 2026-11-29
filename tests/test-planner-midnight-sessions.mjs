@@ -433,4 +433,40 @@ store.sanitizeState(olderCompletedState);
 const reconciledYest = olderCompletedState.tasks.find((t) => t.id === 'task-older-spawned-yest');
 assert.equal(reconciledYest.completed, true, 'Yesterday occurrence must automatically be marked completed when series was completed yesterday');
 
+// 8D: Completed weekly task ("French for Reading Chapter 4") due 2 weeks ago must NOT clone across later weeks via completedAt/off-cadence completedDates
+const frenchChapter4State = {
+  version: 12,
+  tasks: [
+    {
+      id: 'task-1794566278680-5ke1',
+      title: 'French for Reading Chapter 4',
+      subject: 'Français',
+      targetMinutes: 180,
+      dueDate: '2026-11-17',
+      recurrence: 'weekly',
+      completed: true,
+      createdAt: '2026-11-13T10:37:58.680Z',
+      updatedAt: '2026-11-29T21:45:25.729Z',
+      completedAt: '2026-11-29T21:45:25.729Z',
+      timeSpentSec: 7726,
+      completedDates: {
+        '2026-11-19': '2026-11-18T21:22:28.556Z',
+        '2026-12-04': '2026-11-29T21:43:58.677Z',
+        '2026-11-30': '2026-11-29T21:45:25.729Z',
+        '2026-11-17': '2026-11-29T21:45:25.729Z'
+      }
+    }
+  ],
+  sessions: [],
+  subjects: [],
+  weeklyEvents: []
+};
+store.sanitizeState(frenchChapter4State);
+const cleanedFrench = frenchChapter4State.tasks[0];
+assert.deepEqual(Object.keys(cleanedFrench.completedDates), ['2026-11-17'], 'Completed weekly task must prune off-cadence phantom completedDates');
+assert.equal(store.doesTaskOccurOnDate(cleanedFrench, '2026-11-17'), true, 'French Chapter 4 must appear on its due date 2026-11-17');
+assert.equal(store.doesTaskOccurOnDate(cleanedFrench, '2026-11-19'), false, 'French Chapter 4 must NOT appear on 2026-11-19');
+assert.equal(store.doesTaskOccurOnDate(cleanedFrench, '2026-11-30'), false, 'French Chapter 4 must NOT appear on 2026-11-30');
+assert.equal(store.doesTaskOccurOnDate(cleanedFrench, '2026-12-04'), false, 'French Chapter 4 must NOT appear on 2026-12-04');
+
 console.log('ALL PLANNER, MIDNIGHT, TASK-SUBJECT SYNC & SESSION COUNT TESTS PASSED!');

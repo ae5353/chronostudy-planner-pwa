@@ -119,6 +119,47 @@ export function isExpiredFrequentTask(task, todayStr = toLocalDateStr(new Date()
   return false;
 }
 
+export function isDateOnRecurrenceCadence(task, anchorDateStr, targetDateStr) {
+  if (!task || !anchorDateStr || !targetDateStr) return false;
+  if (anchorDateStr === targetDateStr) return true;
+  const anchorDate = new Date(`${anchorDateStr}T12:00:00`);
+  const targetDate = new Date(`${targetDateStr}T12:00:00`);
+  if (Number.isNaN(anchorDate.getTime()) || Number.isNaN(targetDate.getTime())) return false;
+
+  const diffDays = Math.round((targetDate.getTime() - anchorDate.getTime()) / 86400000);
+  if (diffDays < 0) return false;
+
+  const rec = task.recurrence || 'none';
+  const interval = Math.max(1, parseInt(task.recurrenceInterval || 1, 10) || 1);
+  switch (rec) {
+    case 'daily':
+      return diffDays % interval === 0;
+    case 'weekdays': {
+      const day = targetDate.getDay() || 7;
+      return day >= 1 && day <= 5;
+    }
+    case 'weekly':
+    case 'custom_weeks':
+      return diffDays % (7 * interval) === 0;
+    case 'biweekly':
+      return diffDays % 14 === 0;
+    case 'triweekly':
+      return diffDays % 21 === 0;
+    case 'monthly': {
+      const monthsDiff = (targetDate.getFullYear() - anchorDate.getFullYear()) * 12 +
+        (targetDate.getMonth() - anchorDate.getMonth());
+      if (monthsDiff < 0 || monthsDiff % interval !== 0) return false;
+      const maxDay = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0).getDate();
+      return targetDate.getDate() === Math.min(anchorDate.getDate(), maxDay);
+    }
+    case 'custom':
+    case 'custom_days':
+      return diffDays % interval === 0;
+    default:
+      return anchorDateStr === targetDateStr;
+  }
+}
+
 export function doesTaskOccurOnDate(task, targetDateStr) {
   if (!task || !targetDateStr) return false;
   const rec = task.recurrence || 'none';
@@ -126,13 +167,19 @@ export function doesTaskOccurOnDate(task, targetDateStr) {
     return task.dueDate === targetDateStr;
   }
 
-  if (task.completedDates && task.completedDates[targetDateStr]) {
-    return true;
+  if (task.completed) {
+    if (task.dueDate && !isFrequentRecurringTask(task)) {
+      return task.dueDate === targetDateStr;
+    }
+    if (task.completedDates && task.completedDates[targetDateStr]) {
+      return true;
+    }
+    const doneDateStr = task.dueDate || (task.completedAt ? toLocalDateStr(task.completedAt) : null);
+    return doneDateStr === targetDateStr;
   }
 
-  if (task.completed) {
-    const doneDateStr = task.completedAt ? toLocalDateStr(task.completedAt) : task.dueDate;
-    return doneDateStr === targetDateStr;
+  if (task.completedDates && task.completedDates[targetDateStr]) {
+    return true;
   }
 
   const createdStr = task.createdAt ? toLocalDateStr(task.createdAt) : null;
@@ -274,6 +321,8 @@ export function ensureRecurringTaskOccurrences(state) {
         Object.keys(t.completedDates).forEach((d) => existingDates.add(d));
       }
     });
+    const hasUncompletedInSeries = seriesTasks.some((t) => !t.completed);
+    if (!hasUncompletedInSeries) return;
     const hasCurrentOrFuture = seriesTasks.some((t) => !t.dueDate || t.dueDate >= todayStr);
     if (hasCurrentOrFuture) return;
 

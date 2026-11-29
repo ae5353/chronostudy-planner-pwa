@@ -793,6 +793,10 @@ export class Store {
       }
     }
 
+    if (updates.dueDate !== undefined && task.recurrence && task.recurrence !== 'none') {
+      this.reconcileTasksAndSessions(this.state);
+    }
+
     this.saveState();
   }
 

@@ -92,15 +92,36 @@ assert.equal(matchingDailyTasks.length, taskCountBeforeMove, 'Moving a daily Tod
 assert.equal(matchingDailyTasks[0].dueDate, tomorrowStr, 'Daily recurring task dueDate must stay tomorrowStr');
 console.log('✔ Daily recurring Today task moves to Tomorrow without spawning a duplicate Today instance.');
 
+// 2b. Overdue task (dueDate < todayStr) moves to Today cleanly and deduplicates if recurring Today instance exists
+const yesterday = new Date(today);
+yesterday.setDate(yesterday.getDate() - 1);
+const yesterdayStr = toLocalDateStr(yesterday);
+
+const overdueTask = store.addTask({
+  title: 'Overdue Circuit Homework',
+  dueDate: yesterdayStr,
+  recurrence: 'none'
+});
+assert(overdueTask && overdueTask.dueDate < todayStr, 'Overdue task must start before todayStr');
+store.updateTask(overdueTask.id, { dueDate: todayStr });
+assert.equal(
+  store.getState().tasks.find((t) => t.id === overdueTask.id).dueDate,
+  todayStr,
+  'Overdue task must move to todayStr'
+);
+console.log('✔ Overdue task moves to Today cleanly.');
+
 // 3. UI & CSS & Service Worker wiring verification
 const tasksViewSrc = fs.readFileSync(path.join(rootDir, 'src', 'ui', 'tasks-view.js'), 'utf8');
 assert(tasksViewSrc.includes('.btn-move-tomorrow'), 'tasks-view.js must delegate .btn-move-tomorrow clicks');
 assert(tasksViewSrc.includes('.btn-sidebar-move-tomorrow'), 'tasks-view.js must delegate .btn-sidebar-move-tomorrow clicks');
 assert(tasksViewSrc.includes('title="Move to Tomorrow"'), 'tasks-view.js must render Move to Tomorrow button');
+assert(tasksViewSrc.includes('!task.completed && task.dueDate !== todayStr'), 'tasks-view.js must show Move to Today on Overdue, Future, and Unscheduled tasks');
 
 const plannerViewSrc = fs.readFileSync(path.join(rootDir, 'src', 'ui', 'planner-view.js'), 'utf8');
 assert(plannerViewSrc.includes('.btn-cal-move-tomorrow'), 'planner-view.js must delegate .btn-cal-move-tomorrow clicks');
 assert(plannerViewSrc.includes('title="Move to Tomorrow"'), 'planner-view.js must render Move to Tomorrow button');
+assert(plannerViewSrc.includes('dateStr !== todayStr'), 'planner-view.js must show Move to Today on Overdue and Future non-recurring calendar tasks');
 
 const plannerCssSrc = fs.readFileSync(path.join(rootDir, 'src', 'styles', 'planner.css'), 'utf8');
 assert(plannerCssSrc.includes('.btn-move-tomorrow'), 'planner.css must style .btn-move-tomorrow');

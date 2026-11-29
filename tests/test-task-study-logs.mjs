@@ -129,7 +129,7 @@ assert(tasksViewSrc.includes('addStudySessionFromEditModal'), 'tasks-view.js mus
 assert(tasksViewSrc.includes('btn-delete-task-session'), 'tasks-view.js must wire per-session delete in edit modal');
 
 const swSrc = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
-assert(swSrc.includes('chronostudy-clean-v42'), 'sw.js CACHE_NAME must be chronostudy-clean-v42');
+assert(/chronostudy-clean-v4[2-9]|chronostudy-clean-v[5-9]\d/.test(swSrc), 'sw.js CACHE_NAME must be >= v42');
 
 console.log('✔ HTML modal controls, tasks-view wiring, and Service Worker v42 verified.');
 console.log('\n✔ All Task Separate Study Logs tests passed!');

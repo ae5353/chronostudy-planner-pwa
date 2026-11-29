@@ -901,7 +901,7 @@ export class TasksViewController {
           ` : '')}
           <button type="button" class="btn btn-icon ${editClass}" data-task-id="${safeId}" title="Edit task" aria-label="Edit task"${compact ? ' style="font-size: 0.75rem;"' : ''}>✎</button>
           <button type="button" class="btn btn-icon ${delClass}" data-task-id="${safeId}" title="Delete task" aria-label="Delete task"${compact ? ' style="font-size: 0.75rem;"' : ''}>✕</button>
-          ${!task.completed && (!task.dueDate || task.dueDate > todayStr) ? `
+          ${!task.completed && task.dueDate !== todayStr ? `
             <button type="button" class="btn btn-secondary ${moveClass}" data-task-id="${safeId}" title="Move to Today"${compact ? ' style="padding: 0.2rem 0.42rem; font-size: 0.65rem;"' : ''}>→ Today</button>
           ` : ''}
           ${!task.completed && task.dueDate === todayStr ? `

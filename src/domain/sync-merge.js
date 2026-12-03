@@ -129,6 +129,7 @@ export function mergeRemoteState(state, remote) {
         const remoteUpdated = new Date(remoteTask.updatedAt || remoteTask.createdAt || 0).getTime();
         const localUpdated = new Date(localTask.updatedAt || localTask.createdAt || 0).getTime();
         const mergedCompletedDates = { ...(localTask.completedDates || {}), ...(remoteTask.completedDates || {}) };
+        const mergedSkippedDates = { ...(localTask.skippedDates || {}), ...(remoteTask.skippedDates || {}) };
 
         let finalCompleted = localTask.completed;
         let finalCompletedAt = localTask.completedAt || null;
@@ -159,6 +160,9 @@ export function mergeRemoteState(state, remote) {
         }
 
         localTask.completedDates = mergedCompletedDates;
+        if (Object.keys(mergedSkippedDates).length > 0) {
+          localTask.skippedDates = mergedSkippedDates;
+        }
         localTask.completed = finalCompleted;
         localTask.completedAt = finalCompletedAt;
       }

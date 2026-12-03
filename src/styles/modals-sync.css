@@ -612,3 +612,56 @@
   border-radius: var(--radius-md);
   padding: 0.85rem 1rem;
 }
+
+/* Multi-choice in-app dialog options */
+.inapp-dialog-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.inapp-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.inapp-choice-btn:hover {
+  border-color: var(--primary);
+  background-color: var(--bg-card);
+}
+
+.inapp-choice-btn--danger {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.inapp-choice-btn--danger:hover {
+  border-color: var(--accent-red, #ef4444);
+  background-color: rgba(239, 68, 68, 0.08);
+}
+
+.inapp-choice-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.inapp-choice-btn--danger .inapp-choice-label {
+  color: var(--accent-red, #ef4444);
+}
+
+.inapp-choice-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}

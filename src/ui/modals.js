@@ -114,7 +114,13 @@ export function showInAppConfirm({ title = 'Confirm Action', message = '', confi
     setDialogMessage(msgEl, message);
     msgEl.style.display = message ? 'block' : 'none';
     if (inputGroup) inputGroup.style.display = 'none';
+    const choicesGroup = document.getElementById('inapp-dialog-choices');
+    if (choicesGroup) {
+      choicesGroup.style.display = 'none';
+      choicesGroup.innerHTML = '';
+    }
     if (btnCancel) btnCancel.style.display = 'inline-block';
+    btnConfirm.style.display = 'inline-block';
 
     btnConfirm.textContent = confirmText;
     btnConfirm.className = danger ? 'btn btn-secondary' : 'btn btn-primary';
@@ -177,7 +183,13 @@ export function showInAppPrompt({ title = 'Enter Value', message = '', defaultVa
     msgEl.style.display = message ? 'block' : 'none';
 
     if (inputGroup) inputGroup.style.display = 'block';
+    const choicesGroup = document.getElementById('inapp-dialog-choices');
+    if (choicesGroup) {
+      choicesGroup.style.display = 'none';
+      choicesGroup.innerHTML = '';
+    }
     if (btnCancel) btnCancel.style.display = 'inline-block';
+    btnConfirm.style.display = 'inline-block';
     inputEl.value = defaultValue || '';
     inputEl.placeholder = placeholder || '';
 
@@ -242,7 +254,13 @@ export function showInAppAlert({ title = 'Notice', message = '', buttonText = 'O
     setDialogMessage(msgEl, message);
     msgEl.style.display = message ? 'block' : 'none';
     if (inputGroup) inputGroup.style.display = 'none';
+    const choicesGroup = document.getElementById('inapp-dialog-choices');
+    if (choicesGroup) {
+      choicesGroup.style.display = 'none';
+      choicesGroup.innerHTML = '';
+    }
     if (btnCancel) btnCancel.style.display = 'none';
+    btnConfirm.style.display = 'inline-block';
 
     btnConfirm.textContent = buttonText;
     btnConfirm.className = 'btn btn-primary';
@@ -270,5 +288,91 @@ export function showInAppAlert({ title = 'Notice', message = '', buttonText = 'O
     document.addEventListener('keydown', onKeyDown);
 
     openModal(modal, { initialFocusEl: btnConfirm });
+  });
+}
+
+export function showInAppChoice({ title = 'Choose Action', message = '', choices = [], cancelText = 'Cancel' }) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('inapp-dialog-modal');
+    const titleEl = document.getElementById('inapp-dialog-title');
+    const msgEl = document.getElementById('inapp-dialog-message');
+    const inputGroup = document.getElementById('inapp-dialog-input-group');
+    const choicesGroup = document.getElementById('inapp-dialog-choices');
+    const btnCancel = document.getElementById('inapp-dialog-btn-cancel');
+    const btnConfirm = document.getElementById('inapp-dialog-btn-confirm');
+
+    if (!modal || !titleEl || !choicesGroup) {
+      const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm(`${title}\n\n${message}`)
+        : false;
+      resolve(ok && choices[0] ? choices[0].value : null);
+      return;
+    }
+
+    titleEl.textContent = title;
+    setDialogMessage(msgEl, message);
+    msgEl.style.display = message ? 'block' : 'none';
+    if (inputGroup) inputGroup.style.display = 'none';
+    if (btnCancel) {
+      btnCancel.textContent = cancelText;
+      btnCancel.style.display = 'inline-block';
+    }
+    if (btnConfirm) btnConfirm.style.display = 'none';
+
+    choicesGroup.innerHTML = '';
+    choicesGroup.style.display = 'flex';
+
+    const choiceButtons = choices.map((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `inapp-choice-btn${opt.danger ? ' inapp-choice-btn--danger' : ''}`;
+      btn.dataset.choiceValue = String(opt.value);
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'inapp-choice-label';
+      labelEl.textContent = opt.label || '';
+      btn.appendChild(labelEl);
+
+      if (opt.description) {
+        const descEl = document.createElement('span');
+        descEl.className = 'inapp-choice-desc';
+        descEl.textContent = opt.description;
+        btn.appendChild(descEl);
+      }
+
+      choicesGroup.appendChild(btn);
+      return { btn, value: opt.value };
+    });
+
+    const cleanup = (result) => {
+      closeModal(modal);
+      choicesGroup.style.display = 'none';
+      choicesGroup.innerHTML = '';
+      if (btnConfirm) btnConfirm.style.display = 'inline-block';
+      if (btnCancel) btnCancel.textContent = 'Cancel';
+      btnCancel?.removeEventListener('click', onCancel);
+      choiceButtons.forEach(({ btn, handler }) => btn.removeEventListener('click', handler));
+      document.removeEventListener('keydown', onKeyDown);
+      resolve(result);
+    };
+
+    const onCancel = () => cleanup(null);
+    choiceButtons.forEach((entry) => {
+      entry.handler = () => cleanup(entry.value);
+      entry.btn.addEventListener('click', entry.handler);
+    });
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup(null);
+      }
+    };
+
+    btnCancel?.addEventListener('click', onCancel);
+    document.addEventListener('keydown', onKeyDown);
+
+    openModal(modal, { initialFocusEl: choiceButtons[0]?.btn || btnCancel });
   });
 }

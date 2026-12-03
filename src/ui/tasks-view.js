@@ -4,7 +4,7 @@ import { getRecurrenceLabel } from '../domain/recurrence.js';
 import { formatRelativeDueDate } from '../domain/date-utils.js';
 import { playClickSound } from '../audio.js';
 import { escapeHTML, sanitizeCssColor } from './dom-utils.js';
-import { openModal, closeModal, showInAppConfirm } from './modals.js';
+import { openModal, closeModal, showInAppConfirm, showInAppChoice } from './modals.js';
 
 function getDayAnchors() {
   const today = new Date();
@@ -415,16 +415,7 @@ export class TasksViewController {
         if (btnDel) {
           const task = store.getState().tasks.find((t) => t.id === btnDel.dataset.taskId);
           if (task) {
-            const ok = await showInAppConfirm({
-              title: 'Delete Study Task',
-              message: `Delete study task "${task.title}"?`,
-              confirmText: 'Delete',
-              danger: true
-            });
-            if (ok) {
-              store.deleteTask(task.id);
-              playClickSound();
-            }
+            await this.confirmAndDeleteTask(task);
           }
           return;
         }
@@ -498,16 +489,7 @@ export class TasksViewController {
         if (btnDel) {
           const task = store.getState().tasks.find((t) => t.id === btnDel.dataset.taskId);
           if (task) {
-            const ok = await showInAppConfirm({
-              title: 'Delete Study Task',
-              message: `Delete study task "${task.title}"?`,
-              confirmText: 'Delete',
-              danger: true
-            });
-            if (ok) {
-              store.deleteTask(task.id);
-              playClickSound();
-            }
+            await this.confirmAndDeleteTask(task);
           }
           return;
         }
@@ -538,15 +520,9 @@ export class TasksViewController {
         const taskId = this.editTaskId ? this.editTaskId.value : '';
         if (!taskId) return;
         const task = store.getState().tasks.find((t) => t.id === taskId);
-        const ok = await showInAppConfirm({
-          title: 'Delete Study Task',
-          message: `Delete study task "${task ? task.title : 'this task'}"?`,
-          confirmText: 'Delete',
-          danger: true
-        });
-        if (ok) {
-          store.deleteTask(taskId);
-          playClickSound();
+        if (!task) return;
+        const deleted = await this.confirmAndDeleteTask(task);
+        if (deleted) {
           this.closeTaskEditModal();
         }
       });
@@ -635,6 +611,56 @@ export class TasksViewController {
       this.btnExpandTasks.setAttribute('title', isExpanded ? 'Restore Split View' : 'Expand Tasks View');
     }
     playClickSound();
+  }
+
+  async confirmAndDeleteTask(task, { targetDate = null } = {}) {
+    if (!task) return false;
+    const isRec = Boolean(task.recurrence && task.recurrence !== 'none');
+    if (!isRec) {
+      const ok = await showInAppConfirm({
+        title: 'Delete Study Task',
+        message: `Delete study task "${task.title}"?`,
+        confirmText: 'Delete',
+        danger: true
+      });
+      if (ok) {
+        store.deleteTask(task.id);
+        playClickSound();
+        return true;
+      }
+      return false;
+    }
+
+    const occDate = (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate))
+      ? targetDate
+      : (task.dueDate || toLocalDateStr(new Date()));
+    const recLabel = getRecurrenceLabel(task.recurrence, task.recurrenceInterval) || task.recurrence;
+
+    const choice = await showInAppChoice({
+      title: 'Delete Recurring Task',
+      message: `"${task.title}" repeats (${recLabel}). Choose what to delete starting from ${occDate}. Past completed records and study logs will remain intact.`,
+      choices: [
+        {
+          value: 'single',
+          label: `Delete only ${occDate}`,
+          description: 'Removes just this occurrence. Past records and future occurrences stay scheduled.'
+        },
+        {
+          value: 'future',
+          label: `Delete ${occDate} & all upcoming`,
+          description: 'Stops the rest of this recurring series from this date onward while keeping past records & study logs intact.',
+          danger: true
+        }
+      ],
+      cancelText: 'Cancel'
+    });
+
+    if (choice === 'single' || choice === 'future') {
+      store.deleteTask(task.id, { scope: choice, dateStr: occDate });
+      playClickSound();
+      return true;
+    }
+    return false;
   }
 
   openTaskSidebar() {

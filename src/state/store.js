@@ -603,9 +603,19 @@ export class Store {
       task.completedDates[dateStr] = nowIso;
       task.uncheckedAt = null;
       if (task.dueDate === dateStr || (!task.dueDate && dateStr === todayStr)) {
-        const nextDate = this.calculateNextRecurrenceDate(dateStr, rec, task.recurrenceInterval);
-        if (nextDate) {
+        let nextDate = this.calculateNextRecurrenceDate(dateStr, rec, task.recurrenceInterval);
+        let skipHop = 0;
+        while (nextDate && task.skippedDates && task.skippedDates[nextDate] && skipHop < 52) {
+          skipHop++;
+          const stepped = this.calculateNextRecurrenceDate(nextDate, rec, task.recurrenceInterval);
+          if (!stepped || stepped <= nextDate) break;
+          nextDate = stepped;
+        }
+        if (nextDate && (!task.recurrenceEndDate || nextDate <= task.recurrenceEndDate)) {
           task.dueDate = nextDate;
+        } else if (task.recurrenceEndDate) {
+          task.completed = true;
+          task.completedAt = nowIso;
         }
       }
     }
@@ -679,20 +689,34 @@ export class Store {
         task.completedDates[dStr] ||
         this.state.tasks.some((t) => isSameSeries(t) && ((t.completedDates && t.completedDates[dStr]) || (t.completed && t.dueDate === dStr)))
       );
+      const hasDateSkippedInSeries = (dStr) => Boolean(
+        (task.skippedDates && task.skippedDates[dStr]) ||
+        this.state.tasks.some((t) => isSameSeries(t) && t.skippedDates && t.skippedDates[dStr])
+      );
+      let seriesEndDate = task.recurrenceEndDate || null;
+      this.state.tasks.forEach((t) => {
+        if (isSameSeries(t) && t.recurrenceEndDate && (!seriesEndDate || t.recurrenceEndDate < seriesEndDate)) {
+          seriesEndDate = t.recurrenceEndDate;
+        }
+      });
 
       let hop = 0;
-      while (nextDate && nextDate < todayStr && hasDateCompletedInSeries(nextDate) && hop < 14) {
+      while (nextDate && ((nextDate < todayStr && hasDateCompletedInSeries(nextDate)) || hasDateSkippedInSeries(nextDate)) && hop < 52) {
         hop++;
         const stepped = this.calculateNextRecurrenceDate(nextDate, task.recurrence, task.recurrenceInterval);
         if (!stepped || stepped <= nextDate) break;
         nextDate = stepped;
       }
 
+      const pastSeriesEnd = Boolean(seriesEndDate && nextDate && nextDate > seriesEndDate);
       const alreadyExists = this.state.tasks.some((t) => isSameSeries(t) && t.dueDate === nextDate);
       const nextAlreadyCompleted = nextDate && hasDateCompletedInSeries(nextDate);
 
-      if (!alreadyExists && !nextAlreadyCompleted && nextDate) {
+      if (!pastSeriesEnd && !alreadyExists && !nextAlreadyCompleted && nextDate) {
         const nextNowIso = new Date().toISOString();
+        const carriedSkipped = task.skippedDates && Object.keys(task.skippedDates).length > 0
+          ? { ...task.skippedDates }
+          : undefined;
         this.state.tasks.unshift({
           id: 'task-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
           title: task.title,
@@ -701,6 +725,8 @@ export class Store {
           dueDate: nextDate,
           recurrence: task.recurrence,
           recurrenceInterval: task.recurrenceInterval || null,
+          ...(seriesEndDate ? { recurrenceEndDate: seriesEndDate } : {}),
+          ...(carriedSkipped ? { skippedDates: carriedSkipped } : {}),
           parentRecurringId: parentId,
           notes: task.notes || '',
           completed: false,
@@ -800,13 +826,196 @@ export class Store {
     this.saveState();
   }
 
-  deleteTask(taskId) {
+  deleteTask(taskId, { scope = 'default', dateStr = null } = {}) {
     if (!this.state.deletedTaskIds) this.state.deletedTaskIds = {};
-    this.state.deletedTaskIds[taskId] = new Date().toISOString();
-    this.state.tasks = this.state.tasks.filter((t) => t.id !== taskId);
-    if (this.state.activeTimer.linkedTaskId === taskId) {
-      this.state.activeTimer.linkedTaskId = null;
+    const task = this.state.tasks.find((t) => t.id === taskId);
+    const nowIso = new Date().toISOString();
+
+    const removeTaskRecord = (id) => {
+      this.state.deletedTaskIds[id] = nowIso;
+      this.state.tasks = this.state.tasks.filter((t) => t.id !== id);
+      if (this.state.activeTimer && this.state.activeTimer.linkedTaskId === id) {
+        this.state.activeTimer.linkedTaskId = null;
+      }
+    };
+
+    const isRec = Boolean(task && task.recurrence && task.recurrence !== 'none');
+    if (!task || !isRec || scope === 'default') {
+      removeTaskRecord(taskId);
+      this.saveState();
+      return;
     }
+
+    const parentId = task.parentRecurringId || task.id;
+    const normTitle = (task.title || '').trim().toLowerCase();
+    const isSameSeries = (t) => t.recurrence === task.recurrence &&
+      (t.parentRecurringId === parentId || t.id === parentId ||
+        ((t.title || '').trim().toLowerCase() === normTitle && (t.subject || '') === (task.subject || '')));
+
+    const getDayBeforeStr = (dStr) => {
+      const d = new Date(`${dStr}T12:00:00`);
+      if (Number.isNaN(d.getTime())) return dStr;
+      d.setDate(d.getDate() - 1);
+      return toLocalDateStr(d);
+    };
+
+    const targetDate = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr))
+      ? dateStr
+      : (task.dueDate || toLocalDateStr(new Date()));
+
+    if (scope === 'single') {
+      if (task.completed) {
+        removeTaskRecord(task.id);
+        this.saveState();
+        return;
+      }
+
+      const seriesTasks = this.state.tasks.filter(isSameSeries);
+      seriesTasks.forEach((sib) => {
+        if (!sib.completed) {
+          if (!sib.skippedDates || typeof sib.skippedDates !== 'object') sib.skippedDates = {};
+          sib.skippedDates[targetDate] = nowIso;
+          sib.updatedAt = nowIso;
+          sib.synced = false;
+        }
+      });
+
+      if (task.dueDate && task.dueDate !== targetDate) {
+        this.saveState();
+        return;
+      }
+
+      // Concrete uncompleted occurrence on targetDate: advance or remove while keeping future weeks intact
+      let seriesEndDate = task.recurrenceEndDate || null;
+      const mergedSkipped = {};
+      const completedSet = new Set();
+      seriesTasks.forEach((sib) => {
+        if (sib.skippedDates) Object.assign(mergedSkipped, sib.skippedDates);
+        if (sib.completed && sib.dueDate) completedSet.add(sib.dueDate);
+        if (sib.completedDates) Object.keys(sib.completedDates).forEach((d) => completedSet.add(d));
+        if (!sib.completed && sib.recurrenceEndDate && (!seriesEndDate || sib.recurrenceEndDate < seriesEndDate)) {
+          seriesEndDate = sib.recurrenceEndDate;
+        }
+      });
+
+      let nextDate = this.calculateNextRecurrenceDate(targetDate, task.recurrence, task.recurrenceInterval);
+      let hop = 0;
+      while (nextDate && (mergedSkipped[nextDate] || completedSet.has(nextDate)) && hop < 52) {
+        hop++;
+        const stepped = this.calculateNextRecurrenceDate(nextDate, task.recurrence, task.recurrenceInterval);
+        if (!stepped || stepped <= nextDate) break;
+        nextDate = stepped;
+      }
+
+      const hasLaterUncompleted = seriesTasks.some((sib) => sib.id !== task.id && !sib.completed && sib.dueDate && sib.dueDate > targetDate);
+      const pastEnd = Boolean(seriesEndDate && nextDate && nextDate > seriesEndDate);
+
+      if (hasLaterUncompleted || !nextDate || pastEnd) {
+        removeTaskRecord(task.id);
+      } else {
+        const hasSessions = (task.timeSpentSec || 0) > 0 ||
+          this.state.sessions.some((s) => s.taskId === task.id);
+        if (!hasSessions) {
+          task.dueDate = nextDate;
+          task.autoGenerated = false;
+          task.updatedAt = nowIso;
+          task.synced = false;
+        } else {
+          this.state.tasks.unshift({
+            id: 'task-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            title: task.title,
+            subject: task.subject,
+            targetMinutes: task.targetMinutes || null,
+            dueDate: nextDate,
+            recurrence: task.recurrence,
+            recurrenceInterval: task.recurrenceInterval || null,
+            ...(seriesEndDate ? { recurrenceEndDate: seriesEndDate } : {}),
+            skippedDates: { ...mergedSkipped },
+            parentRecurringId: parentId,
+            notes: task.notes || '',
+            completed: false,
+            completedDates: { ...(task.completedDates || {}) },
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            deletedAt: null,
+            synced: false,
+            completedAt: null,
+            timeSpentSec: 0
+          });
+          removeTaskRecord(task.id);
+        }
+      }
+
+      this.saveState();
+      return;
+    }
+
+    if (scope === 'future') {
+      const endDate = getDayBeforeStr(targetDate);
+      const seriesTasks = this.state.tasks.filter(isSameSeries);
+      const coveredCompletedDates = new Set();
+      seriesTasks.forEach((sib) => {
+        if (sib.completed && sib.dueDate && sib.dueDate < targetDate) {
+          coveredCompletedDates.add(sib.dueDate);
+        }
+      });
+
+      const idsToDelete = [];
+      seriesTasks.forEach((sib) => {
+        if (sib.completed) {
+          if (sib.dueDate && sib.dueDate >= targetDate && sib.id === taskId) {
+            idsToDelete.push(sib.id);
+          } else {
+            if (!sib.recurrenceEndDate || endDate < sib.recurrenceEndDate) {
+              sib.recurrenceEndDate = endDate;
+              sib.updatedAt = nowIso;
+              sib.synced = false;
+            }
+          }
+          return;
+        }
+
+        // Uncompleted task in series
+        if (sib.dueDate && sib.dueDate < targetDate) {
+          if (!sib.recurrenceEndDate || endDate < sib.recurrenceEndDate) {
+            sib.recurrenceEndDate = endDate;
+            sib.updatedAt = nowIso;
+            sib.synced = false;
+          }
+          return;
+        }
+
+        // Uncompleted task on or after targetDate: preserve any unique past completedDates before targetDate
+        const pastDoneEntries = Object.entries(sib.completedDates || {})
+          .filter(([dStr, ts]) => ts && dStr < targetDate && !coveredCompletedDates.has(dStr))
+          .sort((a, b) => a[0].localeCompare(b[0]));
+
+        if (pastDoneEntries.length > 0) {
+          const [lastPastDate, lastPastTs] = pastDoneEntries[pastDoneEntries.length - 1];
+          const keptCompletedDates = {};
+          pastDoneEntries.forEach(([dStr, ts]) => {
+            keptCompletedDates[dStr] = ts;
+            coveredCompletedDates.add(dStr);
+          });
+          sib.completed = true;
+          sib.dueDate = lastPastDate;
+          sib.completedAt = lastPastTs || nowIso;
+          sib.completedDates = keptCompletedDates;
+          sib.recurrenceEndDate = endDate;
+          sib.autoGenerated = false;
+          sib.updatedAt = nowIso;
+          sib.synced = false;
+        } else {
+          idsToDelete.push(sib.id);
+        }
+      });
+
+      idsToDelete.forEach((id) => removeTaskRecord(id));
+      this.saveState();
+      return;
+    }
+
+    removeTaskRecord(taskId);
     this.saveState();
   }
 

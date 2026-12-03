@@ -167,6 +167,10 @@ export function doesTaskOccurOnDate(task, targetDateStr) {
     return task.dueDate === targetDateStr;
   }
 
+  if (task.skippedDates && task.skippedDates[targetDateStr]) {
+    return false;
+  }
+
   if (task.completed) {
     if (task.dueDate && !isFrequentRecurringTask(task)) {
       return task.dueDate === targetDateStr;
@@ -180,6 +184,10 @@ export function doesTaskOccurOnDate(task, targetDateStr) {
 
   if (task.completedDates && task.completedDates[targetDateStr]) {
     return true;
+  }
+
+  if (task.recurrenceEndDate && targetDateStr > task.recurrenceEndDate) {
+    return false;
   }
 
   const createdStr = task.createdAt ? toLocalDateStr(task.createdAt) : null;
@@ -313,12 +321,19 @@ export function ensureRecurringTaskOccurrences(state) {
     });
 
     const existingDates = new Set(seriesTasks.map((t) => t.dueDate).filter(Boolean));
+    let seriesEndDate = null;
     seriesTasks.forEach((t) => {
       if (t.completed && t.completedAt) {
         existingDates.add(toLocalDateStr(t.completedAt));
       }
       if (t.completedDates && typeof t.completedDates === 'object') {
         Object.keys(t.completedDates).forEach((d) => existingDates.add(d));
+      }
+      if (t.skippedDates && typeof t.skippedDates === 'object') {
+        Object.keys(t.skippedDates).forEach((d) => existingDates.add(d));
+      }
+      if (!t.completed && t.recurrenceEndDate && (!seriesEndDate || t.recurrenceEndDate < seriesEndDate)) {
+        seriesEndDate = t.recurrenceEndDate;
       }
     });
     const hasUncompletedInSeries = seriesTasks.some((t) => !t.completed);
@@ -342,6 +357,7 @@ export function ensureRecurringTaskOccurrences(state) {
       cursorDate = nextDate;
 
       if (cursorDate > todayStr) break;
+      if (seriesEndDate && cursorDate > seriesEndDate) break;
       if (cursorDate >= seriesMinBackfillStr && !existingDates.has(cursorDate)) {
         const occId = `task-occ-${rootParentId}-${cursorDate}`;
         if (!(state.deletedTaskIds && state.deletedTaskIds[occId])) {

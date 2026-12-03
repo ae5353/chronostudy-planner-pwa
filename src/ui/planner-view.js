@@ -288,15 +288,9 @@ export class PlannerViewController {
 
         const delBtn = e.target.closest('.btn-cal-delete');
         if (delBtn) {
-          const ok = await showInAppConfirm({
-            title: 'Delete Task',
-            message: 'Are you sure you want to delete this study task?',
-            confirmText: 'Delete',
-            danger: true
-          });
-          if (ok) {
-            store.deleteTask(delBtn.dataset.taskId);
-            playClickSound();
+          const task = store.getState().tasks.find((t) => t.id === delBtn.dataset.taskId);
+          if (task) {
+            await this.ui.tasksView.confirmAndDeleteTask(task, { targetDate: delBtn.dataset.date || null });
           }
           return;
         }
@@ -403,16 +397,7 @@ export class PlannerViewController {
         if (delBtn) {
           const t = store.getState().tasks.find((x) => x.id === delBtn.dataset.id);
           if (!t) return;
-          const ok = await showInAppConfirm({
-            title: 'Delete Task',
-            message: `Delete "${t.title}"?`,
-            confirmText: 'Delete',
-            danger: true
-          });
-          if (ok) {
-            store.deleteTask(t.id);
-            playClickSound();
-          }
+          await this.ui.tasksView.confirmAndDeleteTask(t);
         }
       });
     }
@@ -924,7 +909,7 @@ export class PlannerViewController {
                           ${!isDoneForDay && dateStr === todayStr && (!t.recurrence || t.recurrence === 'none') ? `<button type="button" class="btn-cal-move-tomorrow" data-task-id="${safeTaskId}" title="Move to Tomorrow">→ Tomorrow</button>` : ''}
                           <button type="button" class="btn-cal-edit" data-task-id="${safeTaskId}" title="Edit task" aria-label="Edit task">✎</button>
                           <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('[Study] ' + (t.subject || 'General') + ': ' + t.title)}&dates=${gcalDates}&details=${encodeURIComponent(t.notes || 'Scheduled in ChronoStudy')}" target="_blank" rel="noopener noreferrer" class="btn-cal-gcal" title="Add to Google Calendar">GCal</a>
-                          <button type="button" class="btn-cal-delete" data-task-id="${safeTaskId}" title="Delete task" aria-label="Delete task">✕</button>
+                          <button type="button" class="btn-cal-delete" data-task-id="${safeTaskId}" data-date="${dateStr}" title="Delete task" aria-label="Delete task">✕</button>
                         </div>
                       </div>
                     </div>

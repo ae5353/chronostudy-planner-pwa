@@ -1,7 +1,9 @@
 // @ts-check
 // src/domain/sync-merge.js — 3-way cloud merge engine & tombstone compaction
-import { LEGACY_SEED_TASK_IDS } from './presets.js';
+import { LEGACY_SEED_TASK_IDS, SEED_UPDATED_AT } from './presets.js';
 import { reconcileTasksAndSessions } from './reconcile.js';
+
+const SEED_EPOCH_MS = new Date(SEED_UPDATED_AT).getTime();
 
 export const PRESERVED_SESSION_TOMBSTONE_IDS = ['sess-eef211-1'];
 
@@ -194,7 +196,7 @@ export function mergeRemoteState(state, remote) {
       } else {
         const remoteUpdated = new Date(remoteSub.updatedAt || 0).getTime();
         const localUpdated = new Date(localSub.updatedAt || 0).getTime();
-        if (remoteUpdated > localUpdated) {
+        if (remoteUpdated > localUpdated || (localUpdated <= SEED_EPOCH_MS && remoteUpdated === 0)) {
           if (remoteSub.deletedAt) {
             state.subjects = state.subjects.filter((s) => s.id !== remoteSub.id);
           } else {
@@ -231,7 +233,7 @@ export function mergeRemoteState(state, remote) {
       } else {
         const remoteUpdated = new Date(remoteEv.updatedAt || 0).getTime();
         const localUpdated = new Date(localEv.updatedAt || 0).getTime();
-        if (remoteUpdated > localUpdated) {
+        if (remoteUpdated > localUpdated || (localUpdated <= SEED_EPOCH_MS && remoteUpdated === 0)) {
           if (remoteEv.deletedAt) {
             state.weeklyEvents = state.weeklyEvents.filter((e) => e.id !== remoteEv.id);
           } else {

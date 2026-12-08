@@ -1,6 +1,8 @@
 // @ts-check
 // src/domain/presets.js — Initial curriculum presets, groups, seed tombstones & initial state factory
 
+export const SEED_UPDATED_AT = '2020-01-01T00:00:00.000Z';
+
 export const DEFAULT_GROUPS = [
   'İTÜ Courses (Fall 2026)',
   'Kardeşlik ve İhya'
@@ -149,8 +151,8 @@ export const LEGACY_DEFAULT_SUBJECT = 'Circuit Analysis';
 const INITIAL_STATE_TEMPLATE = {
   version: 12,
   groups: DEFAULT_GROUPS,
-  subjects: INITIAL_SUBJECTS,
-  weeklyEvents: INITIAL_WEEKLY_EVENTS,
+  subjects: INITIAL_SUBJECTS.map((s) => ({ ...s, updatedAt: SEED_UPDATED_AT, deletedAt: null })),
+  weeklyEvents: INITIAL_WEEKLY_EVENTS.map((e) => ({ ...e, updatedAt: SEED_UPDATED_AT, deletedAt: null })),
   tasks: [],
   sessions: [],
   deletedTaskIds: {},

@@ -10,7 +10,7 @@ global.localStorage = {
   clear() { this.data = {}; }
 };
 
-const { store } = await import('../src/store.js');
+const { store, Store } = await import('../src/store.js');
 
 console.log('Testing ChronoStudy Cloud Synchronization & Conflict Resolution Engine...\n');
 
@@ -197,5 +197,38 @@ store.mergeRemoteState({
 });
 assert.equal(store.getState().settings.theme, 'oxford', 'Newer remote settings must update local theme');
 console.log('✔ Theme & settings Last-Write-Wins persistence across sync and refresh verified.');
+
+// 9. Fresh device seed subjects & weekly events must NEVER overwrite edited cloud records on first sync
+localStorage.clear();
+const freshDeviceStore = new Store();
+const freshSub = freshDeviceStore.getState().subjects.find((s) => s.id === 'sub-ihya');
+const freshEv = freshDeviceStore.getState().weeklyEvents.find((e) => e.id === 'wevent-ihya');
+assert.equal(freshSub.updatedAt, '2020-01-01T00:00:00.000Z', 'Seed subject must use ancient epoch updatedAt, not current boot time');
+assert.equal(freshEv.updatedAt, '2020-01-01T00:00:00.000Z', 'Seed weeklyEvent must use ancient epoch updatedAt, not current boot time');
+
+freshDeviceStore.mergeRemoteState({
+  version: 12,
+  subjects: [
+    {
+      ...freshSub,
+      name: 'Kitap Tahlili',
+      updatedAt: '2026-12-01T10:00:00.000Z'
+    }
+  ],
+  weeklyEvents: [
+    {
+      ...freshEv,
+      title: 'Kitap Tahlili',
+      day: 2,
+      updatedAt: '2026-12-01T10:00:00.000Z'
+    }
+  ]
+});
+const mergedSub = freshDeviceStore.getState().subjects.find((s) => s.id === 'sub-ihya');
+const mergedEv = freshDeviceStore.getState().weeklyEvents.find((e) => e.id === 'wevent-ihya');
+assert.equal(mergedSub.name, 'Kitap Tahlili', 'Remote edited subject must win over fresh-device seed default');
+assert.equal(mergedEv.day, 2, 'Remote rearranged weeklyEvent day must win over fresh-device Thursday seed default');
+assert.equal(mergedEv.title, 'Kitap Tahlili', 'Remote edited weeklyEvent title must win over fresh-device seed default');
+console.log('✔ Fresh-device seed defaults never overwrite edited cloud subjects or weekly events.');
 
 console.log('\nAll Cloud Synchronization & Conflict Resolution tests passed successfully! 🚀');

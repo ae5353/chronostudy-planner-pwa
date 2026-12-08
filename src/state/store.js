@@ -2,6 +2,7 @@
 // src/state/store.js — Reactive Local-First State Store composing pure domain engines
 import { StorageAdapter } from './storage.js';
 import {
+  SEED_UPDATED_AT,
   DEFAULT_GROUPS,
   INITIAL_SUBJECTS,
   INITIAL_WEEKLY_EVENTS,
@@ -222,13 +223,13 @@ export class Store {
 
     const cleanSubjects = subjects.filter((s) => !state.deletedSubjectIds[s.id]);
     cleanSubjects.forEach((s) => {
-      if (!s.updatedAt) s.updatedAt = new Date().toISOString();
+      if (!s.updatedAt) s.updatedAt = SEED_UPDATED_AT;
       if (s.deletedAt === undefined) s.deletedAt = null;
     });
 
     const cleanWeeklyEvents = weeklyEvents.filter((e) => !state.deletedWeeklyEventIds[e.id]);
     cleanWeeklyEvents.forEach((e) => {
-      if (!e.updatedAt) e.updatedAt = new Date().toISOString();
+      if (!e.updatedAt) e.updatedAt = SEED_UPDATED_AT;
       if (e.deletedAt === undefined) e.deletedAt = null;
     });
 

@@ -203,7 +203,7 @@ export class Store {
 
     tasks.forEach((t) => {
       if (!t.recurrence) t.recurrence = 'none';
-      if (!t.createdAt) t.createdAt = new Date().toISOString();
+      if (!t.createdAt) t.createdAt = SEED_UPDATED_AT;
       if (!t.updatedAt) t.updatedAt = t.createdAt;
       if (t.deletedAt === undefined) t.deletedAt = null;
       if (t.synced === undefined) t.synced = true;
@@ -215,7 +215,7 @@ export class Store {
     }
     const sessions = rawSessions.filter((s) => !state.deletedSessionIds[s.id]);
     sessions.forEach((s) => {
-      if (!s.createdAt) s.createdAt = s.startTime || new Date().toISOString();
+      if (!s.createdAt) s.createdAt = s.startTime || SEED_UPDATED_AT;
       if (!s.updatedAt) s.updatedAt = s.createdAt;
       if (s.synced === undefined) s.synced = true;
     });
@@ -1271,6 +1271,9 @@ export class Store {
     if (!groupName || typeof groupName !== 'string') return false;
     const trimmed = groupName.trim();
     if (!trimmed) return false;
+    if (this.state.deletedGroups && this.state.deletedGroups[trimmed]) {
+      delete this.state.deletedGroups[trimmed];
+    }
     if (!this.state.groups.includes(trimmed)) {
       this.state.groups.push(trimmed);
       this.saveState();
@@ -1293,6 +1296,11 @@ export class Store {
     this.state.groups = [...new Set(this.state.groups)];
 
     const nowIso = new Date().toISOString();
+    if (!this.state.deletedGroups) this.state.deletedGroups = {};
+    this.state.deletedGroups[oldName] = nowIso;
+    if (this.state.deletedGroups[trimmedNew]) {
+      delete this.state.deletedGroups[trimmedNew];
+    }
     this.state.subjects.forEach((s) => {
       if (s.group === oldName) {
         s.group = trimmedNew;

@@ -229,6 +229,14 @@ const mergedEv = freshDeviceStore.getState().weeklyEvents.find((e) => e.id === '
 assert.equal(mergedSub.name, 'Kitap Tahlili', 'Remote edited subject must win over fresh-device seed default');
 assert.equal(mergedEv.day, 2, 'Remote rearranged weeklyEvent day must win over fresh-device Thursday seed default');
 assert.equal(mergedEv.title, 'Kitap Tahlili', 'Remote edited weeklyEvent title must win over fresh-device seed default');
-console.log('✔ Fresh-device seed defaults never overwrite edited cloud subjects or weekly events.');
+
+// Also verify renaming a seed category tombstones the old name so a fresh device cannot resurrect it
+freshDeviceStore.renameCategory('Kardeşlik ve İhya', 'Kitap Tahlili');
+assert.ok(freshDeviceStore.getState().deletedGroups['Kardeşlik ve İhya'], 'Renamed category old name must be tombstoned in deletedGroups');
+const device2 = new Store();
+device2.mergeRemoteState(freshDeviceStore.getSyncPayload());
+assert.equal(device2.getState().groups.includes('Kardeşlik ve İhya'), false, 'Renamed old seed category must not resurrect on fresh device');
+assert.equal(device2.getState().groups.includes('Kitap Tahlili'), true, 'Renamed new category must appear on fresh device');
+console.log('✔ Fresh-device seed defaults never overwrite edited cloud subjects, weekly events, or renamed categories.');
 
 console.log('\nAll Cloud Synchronization & Conflict Resolution tests passed successfully! 🚀');
